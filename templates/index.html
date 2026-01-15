@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <title>Поселения — Dashboard</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+        body { font-family: Arial, Helvetica, sans-serif; padding: 24px; background: #fafafa; }
+        h1 { text-align: center; margin-bottom: 20px; }
+        .wrap { max-width: 1100px; margin: 0 auto; }
+        table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.06); margin-bottom: 24px; }
+        th, td { padding: 10px 12px; border-bottom: 1px solid #eee; text-align: left; }
+        th { background: #222; color: #fff; font-weight: 600; }
+        tr:hover { background: #f7f7f7; }
+        .stats { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 24px; }
+        .stats table { width: 100%; max-width: 500px; }
+        canvas { background: #fff; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 24px; }
+        @media (max-width: 800px) {
+            th, td { padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <h1>Поселения и статистика</h1>
+
+    <table id="settlements-table" aria-describedby="settlements">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Название</th>
+                <th>Тип</th>
+                <th>Подчинение</th>
+                <th>Население</th>
+                <th>Бюджет</th>
+                <th>Глава</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <div class="stats">
+        <table id="stats-table" aria-describedby="statistics">
+            <thead><tr><th>Метрика</th><th>Значение</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="charts">
+        <h2>Графики</h2>
+        <canvas id="populationChart" width="400" height="200"></canvas>
+        <canvas id="budgetChart" width="400" height="200"></canvas>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+async function loadData() {
+    try {
+        const respSettlements = await fetch("/settlements/");
+        if (!respSettlements.ok) throw new Error("Ошибка /settlements/: " + respSettlements.status);
+        const settlements = await respSettlements.json();
+
+        const tbody = document.querySelector("#settlements-table tbody");
+        tbody.innerHTML = "";
+        settlements.forEach(s => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td>${s.id ?? ""}</td>
+                <td>${escapeHtml(s.name)}</td>
+                <td>${escapeHtml(s.settlement_type)}</td>
+                <td>${escapeHtml(s.parent)}</td>
+                <td>${s.population}</td>
+                <td>${s.budget}</td>
+                <td>${escapeHtml(s.head)}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        // Статистика
+        const respStats = await fetch("/stats/");
+        if (!respStats.ok) throw new Error("Ошибка /stats/: " + respStats.status);
+        const statsJson = await respStats.json();
+
+        const statsBody = document.querySelector("#stats-table tbody");
+        statsBody.innerHTML = "";
+        const stats = statsJson.stats ? statsJson.stats : statsJson;
+        if (Object.keys(stats).length === 0) {
+            statsBody.innerHTML = `<tr><td colspan="2">Нет данных для статистики</td></tr>`;
+        } else {
+            for (const key of Object.keys(stats)) {
+                const tr = document.createElement("tr");
+                tr.innerHTML = `<td>${escapeHtml(key)}</td><td>${stats[key]}</td>`;
+                statsBody.appendChild(tr);
+            }
+        }
+
+        // Графики
+        const names = settlements.map(s => s.name);
+        const populations = settlements.map(s => s.population);
+        const budgets = settlements.map(s => s.budget);
+
+        const popCtx = document.getElementById('populationChart').getContext('2d');
+        new Chart(popCtx, {
+            type: 'bar',
+            data: {
+                labels: names,
+                datasets: [{
+                    label: 'Население',
+                    data: populations,
+                    backgroundColor: 'rgba(54, 162, 235, 0.6)',
+                    borderColor: 'rgba(54, 162, 235, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: true } } }
+        });
+
+        const budgetCtx = document.getElementById('budgetChart').getContext('2d');
+        new Chart(budgetCtx, {
+            type: 'bar',
+            data: {
+                labels: names,
+                datasets: [{
+                    label: 'Бюджет',
+                    data: budgets,
+                    backgroundColor: 'rgba(255, 159, 64, 0.6)',
+                    borderColor: 'rgba(255, 159, 64, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: { responsive: true, scales: { y: { beginAtZero: true } } }
+        });
+
+    } catch (err) {
+        console.error(err);
+        document.querySelector("#settlements-table tbody").innerHTML =
+            `<tr><td colspan="7">Ошибка загрузки данных: ${escapeHtml(err.message)}</td></tr>`;
+    }
+}
+
+function escapeHtml(unsafe) {
+    if (unsafe === null || unsafe === undefined) return "";
+    return String(unsafe)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+document.addEventListener("DOMContentLoaded", loadData);
+</script>
+</body>
+</html>

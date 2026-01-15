@@ -1,0 +1,4 @@
+name,settlement_type,parent,population,budget,head
+GreenVillage,settlement,District1,1200,50000,Alice
+SunnyTown,settlement,District1,8000,200000,Bob
+MegaCity,settlement,Region1,500000,15000000,Charlie
